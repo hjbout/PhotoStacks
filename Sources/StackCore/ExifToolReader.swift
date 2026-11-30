@@ -66,6 +66,25 @@ public enum ExifToolReader {
         return try parseSoftware(json: json)
     }
 
+    /// When each file was taken, as exiftool gives `DateTimeOriginal` ("2026:10:30 15:40:05"); files without it are
+    /// left out.
+    public static func readCaptureTimes(files: [String], in folder: URL) throws -> [String: String] {
+        if files.isEmpty { return [:] }
+        return try parseCaptureTimes(json: records(["-fast", "-FileName", "-DateTimeOriginal"], files: files, in: folder))
+    }
+
+    static func parseCaptureTimes(json: Data) throws -> [String: String] {
+        guard let records = try? JSONSerialization.jsonObject(with: json) as? [[String: Any]] else {
+            throw ExifToolError.invalidOutput
+        }
+        var times: [String: String] = [:]
+        for record in records {
+            guard let fileName = record["FileName"].map({ "\($0)" }), let time = record["DateTimeOriginal"] as? String else { continue }
+            times[fileName] = time
+        }
+        return times
+    }
+
     /// How many shots the camera combined into each of these JPGs, for the ones it made by focus stacking in the camera
     /// (MakerNotes `StackedImage`, "Focus-stacked (8 images)"). Other files are left out.
     public static func readStackedImages(files: [String], in folder: URL) throws -> [String: Int] {

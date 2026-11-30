@@ -120,7 +120,8 @@ public enum Tree {
     }
 
     public static func results(root: URL, stacks: [(key: String, stack: PhotoStack)],
-                               cache: SoftwareTagCache) -> [String: [StackResult]] {
+                               cache: SoftwareTagCache,
+                               timeCache: SoftwareTagCache = SoftwareTagCache()) -> [String: [StackResult]] {
         var result: [String: [StackResult]] = [:]
         let byDirectory = Dictionary(grouping: stacks, by: { $0.stack.photos.first?.directory ?? "" })
         for (directory, group) in byDirectory {
@@ -129,6 +130,10 @@ public enum Tree {
             let found = StackResults.scan(folder: folder, stacks: local) { names in
                 cache.tags(for: names, in: folder) { files in
                     (try? ExifToolReader.readSoftware(files: files, in: folder)) ?? [:]
+                }
+            } captureTimes: { names in
+                timeCache.tags(for: names, in: folder) { files in
+                    (try? ExifToolReader.readCaptureTimes(files: files, in: folder)) ?? [:]
                 }
             }
             for (key, files) in found {

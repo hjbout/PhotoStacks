@@ -219,7 +219,7 @@ struct ResultMenuItems: View {
     }
 }
 
-/// "Helicon" / "Photomatix" / "Luminar Neo": the stack already has images made by that program (found next to the
+/// "Helicon" / "Macro Studio" / "Photomatix" / "Luminar Neo": the stack already has images made by that program (found next to the
 /// originals). Clicking the badge lists them, to open one in the app chosen for results (DxO PhotoLab by default).
 struct ResultBadges: View {
     let results: [StackResult]
@@ -234,8 +234,13 @@ struct ResultBadges: View {
             let files = results.filter { $0.app == app }
             if !files.isEmpty {
                 let images = files.filter { !$0.isIntermediate }
-                let programName = app == .helicon ? "Helicon Focus" : app == .photomatix ? "Photomatix Pro" : "Luminar Neo"
-                let icon = app == .helicon ? "camera.macro" : app == .photomatix ? "circle.lefthalf.filled" : "sparkles"
+                let programName = app.programName
+                let icon = switch app {
+                case .helicon: "camera.macro"
+                case .macroStudio: "camera.macro.circle"
+                case .photomatix: "circle.lefthalf.filled"
+                case .luminar: "sparkles"
+                }
                 let badge = Badge(text: images.count > 1 ? "\(app.displayName) ×\(images.count)" : app.displayName,
                                   systemImage: icon, tint: .blue)
                 let names = files.map(\.fileName).joined(separator: "\n")

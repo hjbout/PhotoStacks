@@ -57,6 +57,8 @@ enum CLI {
             }
             let found = StackResults.scan(folder: folder, stacks: detected.stacks.map { ($0.photos[0].fileName, $0) }) { names in
                 (try? ExifToolReader.readSoftware(files: names, in: folder)) ?? [:]
+            } captureTimes: { names in
+                (try? ExifToolReader.readCaptureTimes(files: names, in: folder)) ?? [:]
             }
             let stackedImages = StackedImages.scan(folder: folder, stacks: detected.stacks.map { ($0.photos[0].fileName, $0) }) { names in
                 (try? ExifToolReader.readStackedImages(files: names, in: folder)) ?? [:]

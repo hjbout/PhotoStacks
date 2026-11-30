@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// What an app can be chosen for in the settings.
 enum AppRole: String, CaseIterable, Identifiable {
-    case focusStack, hdrStack, result
+    case focusStack, focusStackAlternative, hdrStack, result
 
     var id: String { rawValue }
 
@@ -20,6 +20,7 @@ enum AppRole: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .focusStack: "Focusstacks"
+        case .focusStackAlternative: "Focusstacks, tweede app"
         case .hdrStack: "HDR-stacks"
         case .result: "Resultaatfoto's"
         }
@@ -28,8 +29,9 @@ enum AppRole: String, CaseIterable, Identifiable {
     var detail: String {
         switch self {
         case .focusStack: "Voor de knop en het contextmenu van een focusstack."
+        case .focusStackAlternative: "Om een focusstack mee te openen via het pijltje van de knop en het contextmenu."
         case .hdrStack: "Voor de knop en het contextmenu van een HDR-stack."
-        case .result: "Voor de blauwe resultaat-badge in de kolom Status (Helicon, Photomatix, Luminar Neo)."
+        case .result: "Voor de blauwe resultaat-badge in de kolom Status (Helicon, Macro Studio, Photomatix, Luminar Neo)."
         }
     }
 
@@ -37,6 +39,7 @@ enum AppRole: String, CaseIterable, Identifiable {
     var defaultBundleIdentifiers: [String] {
         switch self {
         case .focusStack: ["com.heliconsoft.heliconfocus"]
+        case .focusStackAlternative: ["pro.macrostudio.app"]
         case .hdrStack: ["com.hdrsoft.PhotomatixPro"]
         case .result: [11, 10, 9, 8, 7].map { "com.dxo.PhotoLab\($0)" }  // the newest installed DxO PhotoLab
         }
@@ -45,6 +48,7 @@ enum AppRole: String, CaseIterable, Identifiable {
     var defaultName: String {
         switch self {
         case .focusStack: "Helicon Focus"
+        case .focusStackAlternative: "Macro Studio"
         case .hdrStack: "Photomatix Pro"
         case .result: "DxO PhotoLab"
         }
@@ -54,6 +58,7 @@ enum AppRole: String, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .focusStack: "camera.macro"
+        case .focusStackAlternative: "camera.macro.circle"
         case .hdrStack: "circle.lefthalf.filled"
         case .result: "slider.horizontal.3"
         }

@@ -9,6 +9,7 @@ struct SettingsView: View {
         Form {
             Section("Stacks openen met") {
                 AppChoiceRow(model: model, role: .focusStack)
+                AppChoiceRow(model: model, role: .focusStackAlternative)
                 AppChoiceRow(model: model, role: .hdrStack)
             }
             Section("Resultaten openen met") {

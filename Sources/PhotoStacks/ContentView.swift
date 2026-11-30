@@ -521,53 +521,84 @@ struct ContentView: View {
 
     /// The app that processes a stack of this kind (Helicon Focus for focus stacks, Photomatix Pro for HDR, unless the
     /// settings say otherwise); bursts have none (the best frame is picked in the preview).
-    private func app(for kind: StackKind) -> (role: AppRole, name: String, url: URL?, open: (PhotoStack, AppModel.SourceKind) -> Void)? {
-        guard let role = AppRole(stackKind: kind) else { return nil }
-        return (role, model.appName(for: role), model.apps[role]?.url, model.openStack)
+    private func app(for kind: StackKind) -> StackApp? {
+        AppRole(stackKind: kind).map(stackApp)
+    }
+
+    /// The second app for this kind of stack (Macro Studio for focus stacks), only when it is installed.
+    private func secondApp(for kind: StackKind) -> StackApp? {
+        guard kind == .focus, model.apps[.focusStackAlternative] != nil else { return nil }
+        return stackApp(.focusStackAlternative)
+    }
+
+    private func stackApp(_ role: AppRole) -> StackApp {
+        StackApp(role: role, name: model.appName(for: role), url: model.apps[role]?.url) { [model] stack, kind in
+            model.openStack(stack, kind: kind, role: role)
+        }
     }
 
     /// Grey symbol for the technique, like the trash button: macro for focus stacking, contrast for HDR.
-    private func appIcon(_ app: (role: AppRole, name: String)) -> some View {
+    private func appIcon(_ app: StackApp) -> some View {
         Image(systemName: app.role.systemImage)
             .foregroundStyle(.secondary)
             .accessibilityLabel("Open in \(app.name)")
     }
 
-    /// Opens the stack in its app (icon button); with DxO TIFFs a menu offers RAW or TIFF, and a click on the button
-    /// itself opens TIFF when every photo has one.
+    /// Opens the stack in its app (icon button). A menu offers RAW or TIFF when there are DxO TIFFs (a click on the
+    /// button itself opens TIFF when every photo has one), and the second app (Macro Studio) when it is installed.
     @ViewBuilder
     private func appButton(_ entry: StackEntry, active: PhotoStack) -> some View {
         if let app = app(for: active.kind) {
             let tiffs = model.tiffCount(entry)
-            if tiffs.found == 0 {
+            let second = secondApp(for: active.kind)
+            if tiffs.found == 0 && second == nil {
                 Button {
                     app.open(active, .raw)
                 } label: {
-                    appIcon((app.role, app.name)).pill()
+                    appIcon(app).pill()
                 }
                 .buttonStyle(.plain)
                 .disabled(app.url == nil)
                 .opacity(app.url == nil ? 0.4 : 1)
                 .help(app.url == nil ? "\(app.name) is niet gevonden; kies een andere app in de instellingen (⌘,)." : "Open deze stack in \(app.name)")
             } else {
-                let kind = model.defaultSourceKind(entry)
+                let kind = tiffs.found == 0 ? AppModel.SourceKind.raw : model.defaultSourceKind(entry)
+                let usable = app.url != nil || second?.url != nil
                 SplitIconButton {
                     app.open(active, kind)
                 } icon: {
-                    appIcon((app.role, app.name))
+                    appIcon(app)
                 } items: {
-                    Button { app.open(active, .raw) } label: {
-                        if kind == .raw { Label("RAW (.ORF)", systemImage: "checkmark") } else { Text("RAW (.ORF)") }
-                    }
-                    Button { app.open(active, .tiff) } label: {
-                        let title = "TIFF (DxO) – \(tiffs.found)/\(tiffs.total)"
-                        if kind == .tiff { Label(title, systemImage: "checkmark") } else { Text(title) }
+                    if let second {
+                        Section(app.name) { sourceItems(app, active: active, tiffs: tiffs, checked: kind) }
+                        Section(second.name) { sourceItems(second, active: active, tiffs: tiffs, checked: nil) }
+                    } else {
+                        sourceItems(app, active: active, tiffs: tiffs, checked: kind)
                     }
                 }
-                .disabled(app.url == nil)
-                .opacity(app.url == nil ? 0.4 : 1)
-                .help("Klik: open de \(kind == .tiff ? "TIFFs" : "RAW-bestanden") in \(app.name); pijltje: kies RAW of TIFF")
+                .disabled(!usable)
+                .opacity(usable ? 1 : 0.4)
+                .help("Klik: open de \(kind == .tiff ? "TIFFs" : "RAW-bestanden") in \(app.name); pijltje: kies "
+                      + (second.map { tiffs.found == 0 ? "\(app.name) of \($0.name)" : "RAW of TIFF, in \(app.name) of \($0.name)" }
+                         ?? "RAW of TIFF"))
             }
+        }
+    }
+
+    /// "RAW (.ORF)" and, when there are DxO TIFFs, "TIFF (DxO)", to open the stack in `app`; `checked` gets a tick.
+    @ViewBuilder
+    private func sourceItems(_ app: StackApp, active: PhotoStack, tiffs: (found: Int, total: Int),
+                             checked: AppModel.SourceKind?) -> some View {
+        Button { app.open(active, .raw) } label: {
+            if checked == .raw { Label("RAW (.ORF)", systemImage: "checkmark") } else { Text("RAW (.ORF)") }
+        }
+        .disabled(app.url == nil)
+        if tiffs.found > 0 {
+            Button { app.open(active, .tiff) } label: {
+                let title = "TIFF (DxO) – \(tiffs.found)/\(tiffs.total)"
+                if checked == .tiff { Label(title, systemImage: "checkmark") } else { Text(title) }
+            }
+            .disabled(app.url == nil)
         }
     }
 
@@ -579,12 +610,14 @@ struct ContentView: View {
                 Button("Toon in Finder") { model.revealDirectory(directory) }
             case let .stack(key):
                 if let entry = model.entry(key) {
-                    if let active = entry.active, let app = app(for: active.kind) {
-                        Button("Open RAW in \(app.name)") { app.open(active, .raw) }
-                            .disabled(app.url == nil)
-                        if model.tiffCount(entry).found > 0 {
-                            Button("Open TIFF in \(app.name)") { app.open(active, .tiff) }
+                    if let active = entry.active {
+                        ForEach([app(for: active.kind), secondApp(for: active.kind)].compactMap { $0 }, id: \.role) { app in
+                            Button("Open RAW in \(app.name)") { app.open(active, .raw) }
                                 .disabled(app.url == nil)
+                            if model.tiffCount(entry).found > 0 {
+                                Button("Open TIFF in \(app.name)") { app.open(active, .tiff) }
+                                    .disabled(app.url == nil)
+                            }
                         }
                     }
                     Button("Toon in Finder") { model.reveal(entry) }
@@ -722,4 +755,12 @@ struct HiddenToolbarBackground: ViewModifier {
             content
         }
     }
+}
+
+/// An app that opens stacks: the one of the stack's kind or the second app for focus stacks.
+private struct StackApp {
+    let role: AppRole
+    let name: String
+    let url: URL?
+    let open: (PhotoStack, AppModel.SourceKind) -> Void
 }

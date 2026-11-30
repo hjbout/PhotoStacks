@@ -661,6 +661,39 @@ private func resultApp(_ name: String, tags: String = "", hdr: Bool = true) -> R
     #expect(resultApp("OM13080.tif", tags: "Luminar Neo") == nil)  // another photo
 }
 
+@Test func recognisesMacroStudioByTagsAndCaptureTime() throws {
+    let tag = "MacroStudio.pro 2026.10.29 (26 frames stacked, Natural)"
+    let folder = try makeTempFolder(files: [
+        "Heide - 2026-11-05 22.19.23 Nat.tif": "t", "Heide - 2026-11-05 22.19.23 Nat MS.dng": "d",
+        "Heide - other.tif": "o", "Heide - unknown time.tif": "u", "Heide - export.jpg": "j", "Heide.hdr": "h",
+    ])
+    let time = { (second: Int) in "2026:10:30 15:40:\(String(format: "%02d", second))" }
+    let focus = { (range: ClosedRange<Int>, second: Int) in
+        PhotoStack(photos: range.map {
+            PhotoInfo(fileName: "OM1R\($0).ORF", driveMode: "Focus Bracketing, Shot \($0 - range.lowerBound + 1)",
+                      captureTime: time(second + ($0 - range.lowerBound) / 3))
+        })
+    }
+    // Two stacks; the second starts in the second in which the first ends.
+    let stacks = [(key: "a", stack: focus(1000...1005, 1)), (key: "b", stack: focus(1010...1015, 2))]
+    var asked: [String] = []
+    let found = StackResults.scan(folder: folder, stacks: stacks) { names in
+        Dictionary(uniqueKeysWithValues: names.map { ($0, $0.hasPrefix("Heide - export") ? "DxO PhotoLab 10" : tag) })
+    } captureTimes: { names in
+        asked = names
+        return ["Heide - 2026-11-05 22.19.23 Nat.tif": "2026:10:30 15:40:02",
+                "Heide - 2026-11-05 22.19.23 Nat MS.dng": "2026:10:30 15:40:02.37+01:00",
+                "Heide - other.tif": "2026:10:30 15:40:01"]
+    }
+    #expect(!asked.contains("Heide - export.jpg"))  // not Macro Studio's
+    #expect(Set(found["b"]?.map(\.fileName) ?? []) == ["Heide - 2026-11-05 22.19.23 Nat.tif", "Heide - 2026-11-05 22.19.23 Nat MS.dng"])
+    #expect(found["a"]?.map(\.fileName) == ["Heide - other.tif"])
+    #expect(found.values.joined().allSatisfy { $0.app == .macroStudio })
+    // Not for an HDR stack, and named after a photo the tags decide.
+    #expect(resultApp("OM1R1779 x.tif", tags: tag, hdr: false) == .macroStudio)
+    #expect(resultApp("OM1R1308 x.tif", tags: tag) == nil)
+}
+
 @Test func parsesSoftwareTagsFromExifTool() throws {
     let json = """
     [{"SourceFile": "a.tif", "FileName": "a.tif", "ProcessingSoftware": "Helicon Focus 9.0.7 Mac", "Software": "DxO PhotoLab 10.1.0"},

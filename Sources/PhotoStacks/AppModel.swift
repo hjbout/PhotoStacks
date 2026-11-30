@@ -153,6 +153,7 @@ final class AppModel {
     /// with the DxO TIFFs.
     var resultIndex: [String: [StackResult]] = [:]
     private let softwareCache = SoftwareTagCache()
+    private let captureTimeCache = SoftwareTagCache()
     private var resultsGeneration = 0
     /// The camera's own JPG of each stack photo (photo file name → JPG file name), kept up to date like the DxO TIFFs.
     var frameJPGs: [String: String] = [:]
@@ -424,16 +425,16 @@ final class AppModel {
         if updated != tiffIndex { tiffIndex = updated }
     }
 
-    /// Looks for images made by Helicon or Photomatix (directory listing, plus exiftool for files not read before),
+    /// Looks for images made by Helicon, Macro Studio or Photomatix (directory listing, plus exiftool for files not read before),
     /// in the background.
     func refreshResults() {
         guard let folder, !entries.isEmpty else { return }
         let stacks = entries.map { (key: $0.key, stack: $0.detected) }
-        let cache = softwareCache
+        let cache = softwareCache, timeCache = captureTimeCache
         resultsGeneration += 1
         let generation = resultsGeneration
         Task.detached(priority: .utility) {
-            let index = Tree.results(root: folder, stacks: stacks, cache: cache)
+            let index = Tree.results(root: folder, stacks: stacks, cache: cache, timeCache: timeCache)
             await self.applyResults(index, for: folder, generation: generation)
         }
     }
@@ -545,8 +546,9 @@ final class AppModel {
 
     /// Opens the stack in the app chosen for its kind (Helicon Focus for focus stacks and Photomatix Pro for HDR
     /// stacks, unless the settings say otherwise): the RAW files or the newest DxO TIFF of each photo.
-    func openStack(_ stack: PhotoStack, kind: SourceKind) {
-        guard let role = AppRole(stackKind: stack.kind), let app = apps[role] else { return }
+    /// `role` picks another app than the one of the stack's kind (Macro Studio as second app for focus stacks).
+    func openStack(_ stack: PhotoStack, kind: SourceKind, role: AppRole? = nil) {
+        guard let role = role ?? AppRole(stackKind: stack.kind), let app = apps[role] else { return }
         if app.loadsFolderArgument {
             openStackFolder(stack, kind: kind, in: app)
         } else {

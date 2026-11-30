@@ -2,12 +2,23 @@ import Foundation
 
 /// The programs whose output the app recognises next to the originals.
 public enum ResultApp: String, CaseIterable, Sendable, Hashable {
-    case helicon, photomatix, luminar
+    case helicon, macroStudio, photomatix, luminar
 
     public var displayName: String {
         switch self {
         case .helicon: "Helicon"
+        case .macroStudio: "Macro Studio"
         case .photomatix: "Photomatix"
+        case .luminar: "Luminar Neo"
+        }
+    }
+
+    /// The full name of the program.
+    public var programName: String {
+        switch self {
+        case .helicon: "Helicon Focus"
+        case .macroStudio: "Macro Studio"
+        case .photomatix: "Photomatix Pro"
         case .luminar: "Luminar Neo"
         }
     }
@@ -16,14 +27,19 @@ public enum ResultApp: String, CaseIterable, Sendable, Hashable {
     var tagName: String {
         switch self {
         case .helicon: "helicon"
+        case .macroStudio: "macrostudio"  // "MacroStudio.pro 2026.10.29 (26 frames stacked, Natural)"
         case .photomatix: "photomatix"
         case .luminar: "luminar neo"
         }
     }
 
-    /// Luminar Neo is recognised on its tags only, for focus and HDR stacks.
+    /// Luminar Neo is recognised on its tags only, for focus and HDR stacks; Macro Studio for focus stacks only.
     func applies(to kind: StackKind) -> Bool {
-        self != .luminar || kind == .focus || kind == .hdr
+        switch self {
+        case .helicon, .photomatix: true
+        case .macroStudio: kind == .focus
+        case .luminar: kind == .focus || kind == .hdr
+        }
     }
 
     /// The program that processes stacks of this kind (none for bursts).
@@ -96,6 +112,10 @@ public final class SoftwareTagCache: @unchecked Sendable {
 ///   the last photo it got). Without usable tags (.hdr, .exr) the usual naming of the programs decides:
 ///   Helicon: `OM1R1409 11 (B,R4,S2).tif`; Photomatix: `OM1R1308_09_10_Optimizer.tif` (the tail of the next photo
 ///   numbers, then the preset).
+///
+/// Macro Studio names its result after the folder and the time of stacking ("RegteHeide - 2026-11-05 22.19.23
+/// Nat.tif", "… Nat MS.dng"), not after a photo. Such a file belongs to the focus stack whose photo has the same
+/// `DateTimeOriginal`: Macro Studio copies that of the first frame it got.
 public enum StackResults {
     public static let imageExtensions: Set<String> = ["tif", "tiff", "jpg", "jpeg", "png", "dng", "hdr", "exr"]
 
@@ -109,23 +129,39 @@ public enum StackResults {
 
     /// Per stack (keyed by the given key) its results, newest first. `software` returns the software tags of the
     /// given files (file name → text); it is only asked for files that could be a result.
+    ///
+    /// `captureTimes` gives the `DateTimeOriginal` of files (file name → "2026:10:30 15:40:05"); it is asked only for
+    /// images with another name that Macro Studio made. Without it those aren't looked for.
     public static func scan(folder: URL, stacks: [(key: String, stack: PhotoStack)],
-                            software: ([String]) -> [String: String]) -> [String: [StackResult]] {
+                            software: ([String]) -> [String: String],
+                            captureTimes: (([String]) -> [String: String])? = nil) -> [String: [StackResult]] {
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
         let found = candidates(names: names, stacks: stacks.map(\.stack))
-        if found.isEmpty { return [:] }
-        let tags = software(found.map(\.fileName))
-        var result: [String: [StackResult]] = [:]
-        for candidate in found {
+        let loose = captureTimes == nil ? [] : looseImages(names: names, candidates: found, stacks: stacks.map(\.stack))
+        if found.isEmpty && loose.isEmpty { return [:] }
+        let tags = software(found.map(\.fileName) + loose)
+        var owners = found.compactMap { candidate -> (fileName: String, stackIndex: Int, app: ResultApp)? in
             let kind = stacks[candidate.stackIndex].stack.kind
-            guard let app = resolve(candidate.nameApp, tags: tags[candidate.fileName] ?? "", kind: kind),
-                  let attributes = try? fm.attributesOfItem(atPath: folder.appendingPathComponent(candidate.fileName).path),
+            return resolve(candidate.nameApp, tags: tags[candidate.fileName] ?? "", kind: kind)
+                .map { (candidate.fileName, candidate.stackIndex, $0) }
+        }
+        let macroStudio = loose.filter { app(inSoftware: tags[$0] ?? "").contains(.macroStudio) }
+        if let captureTimes, !macroStudio.isEmpty {
+            let times = captureTimes(macroStudio)
+            for name in macroStudio {
+                guard let time = times[name], let index = stackIndex(capturedAt: time, stacks: stacks.map(\.stack)) else { continue }
+                owners.append((name, index, .macroStudio))
+            }
+        }
+        var result: [String: [StackResult]] = [:]
+        for owner in owners {
+            guard let attributes = try? fm.attributesOfItem(atPath: folder.appendingPathComponent(owner.fileName).path),
                   attributes[.type] as? FileAttributeType == .typeRegular
             else { continue }
             let modified = attributes[.modificationDate] as? Date ?? .distantPast
-            result[stacks[candidate.stackIndex].key, default: []]
-                .append(StackResult(fileName: candidate.fileName, app: app, modified: modified))
+            result[stacks[owner.stackIndex].key, default: []]
+                .append(StackResult(fileName: owner.fileName, app: owner.app, modified: modified))
         }
         return result.mapValues { files in
             files.sorted { ($0.modified, $0.fileName) > ($1.modified, $1.fileName) }
@@ -149,6 +185,27 @@ public enum StackResults {
             return Candidate(fileName: name, stackIndex: index,
                              nameApp: nameApp(rest: rest, stem: stem, stack: stacks[index], stackStems: stems[index]))
         }
+    }
+
+    /// Finished images (no .hdr/.exr) whose name doesn't start with a photo name, when the folder has a focus stack:
+    /// they could be Macro Studio's.
+    static func looseImages(names: [String], candidates: [Candidate], stacks: [PhotoStack]) -> [String] {
+        guard stacks.contains(where: { $0.kind == .focus }) else { return [] }
+        let taken = Set(candidates.map(\.fileName))
+        return names.filter { name in
+            let fileExtension = (name as NSString).pathExtension.lowercased()
+            return !name.hasPrefix(".") && !taken.contains(name) && imageExtensions.contains(fileExtension)
+                && fileExtension != "hdr" && fileExtension != "exr"
+        }.sorted()
+    }
+
+    /// The focus stack with a photo taken at `time` (whole seconds, like exiftool gives `DateTimeOriginal`). A stack
+    /// whose first photo has that time wins, then the stack whose photo it is; several shots share one second.
+    static func stackIndex(capturedAt time: String, stacks: [PhotoStack]) -> Int? {
+        let second = String(time.prefix(19))  // without sub-seconds or time zone
+        let focus = stacks.indices.filter { stacks[$0].kind == .focus }
+        return focus.first { stacks[$0].photos.first?.captureTime == second }
+            ?? focus.first { stacks[$0].photos.contains { $0.captureTime == second } }
     }
 
     /// The longest photo stem that `base` is or starts with, when the next character isn't a digit.
