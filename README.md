@@ -1,7 +1,7 @@
 # PhotoStacks
 
 Zoekt reeksen tussen Olympus/OM System `.ORF` bestanden (focus bracketing, belichtingsbracketing/HDR, ProCap en
-serieopnamen) en zet ze per stack in `<map>/<soortmap>/<eerste>-<laatste> (<aantal>)/` als relatieve symlinks naar
+serieopnamen) en Sony `.ARW` bestanden (belichtingsbracketing/HDR en serieopnamen) en zet ze per stack in `<map>/<soortmap>/<eerste>-<laatste> (<aantal>)/` als relatieve symlinks naar
 de originelen. Soortmappen: `FocusStacks`, `HDRStacks`, `ProCap` en `Series`; een soortmap wordt alleen gemaakt als
 er stacks van die soort zijn.
 Originelen worden nooit gewijzigd of overschreven; alleen op expliciet verzoek (met bevestiging) gaat een origineel
@@ -17,7 +17,8 @@ naar de Prullenmand.
   een map die je op de app sleept buiten de boom wordt de nieuwe startmap). Elke map klapt apart open of dicht
   (chevron, of → / ←); een map aanklikken analyseert hem op reeksen. Startmap en geopende mappen worden onthouden.
   Verborgen mappen en de uitvoermappen van de app (FocusStacks, HDRStacks, ProCap, Series) staan niet in de boom.
-- Instellingen (⌘,): per rol de app die gebruikt wordt: **focusstacks** (standaard Helicon Focus), **HDR-stacks**
+- Instellingen (⌘,): per rol de app die gebruikt wordt: **focusstacks** (standaard Helicon Focus), **focusstacks,
+  tweede app** (standaard Macro Studio), **HDR-stacks**
   (standaard Photomatix Pro) en **resultaatfoto's** (de blauwe badge in de kolom Status; standaard DxO PhotoLab).
   *Kies…* opent een paneel in /Applications, *Standaard* zet de oorspronkelijke app terug. De keuze wordt onthouden;
   een gekozen app die ontbreekt wordt oranje gemeld en de knop is dan grijs. Helicon Focus krijgt de stackmap
@@ -27,6 +28,9 @@ naar de Prullenmand.
   Dubbelklik op een stack klapt hem uit of in.
   Bestaat de stack-map al, dan worden de links geopend, anders de originelen. Een rij kan ook als map naar
   Helicon of Finder gesleept worden (nadat de stack-map is aangemaakt).
+- Openen in Macro Studio: is het geïnstalleerd, dan heeft de knop van een focusstack een pijltje met per app
+  (Helicon Focus en Macro Studio) RAW en, als er DxO-TIFFs zijn, TIFF; ook in het contextmenu. Een klik op de knop
+  zelf blijft de eerste app openen. Macro Studio krijgt de bestanden van de stack.
 - Belichting (HDR): na het scannen meet de app op de achtergrond van elke HDR-foto hoeveel procent van de
   sensorpixels over- of onderbelicht is, op de ruwe sensordata zoals FastRawViewer (niet op een gerenderd beeld).
   Overbelicht = op het sensormaximum (4094–4095), onderbelicht = meer dan 10 stops daaronder (de ruisvloer).
@@ -87,7 +91,7 @@ naar de Prullenmand.
   De stack toont "TIFF x/y"; de Helicon- of Photomatix-knop krijgt een menu RAW/TIFF en opent standaard TIFF als élke foto er een
   heeft. Nieuwe exports worden opgepikt zodra je terugschakelt naar PhotoStacks. Een foto naar de Prullenmand
   neemt ook zijn DxO-TIFF(s) mee.
-- Resultaten van Helicon Focus, Photomatix Pro en Luminar Neo: staat er naast de originelen al een afbeelding die een van beide
+- Resultaten van Helicon Focus, Macro Studio, Photomatix Pro en Luminar Neo: staat er naast de originelen al een afbeelding die een van beide
   programma's van de stack maakte, dan toont de kolom Status een blauwe badge **Helicon**, **Photomatix** of **Luminar Neo** (met ×n bij
   meer afbeeldingen; de tooltip noemt de bestanden; klik op de badge om een van de afbeeldingen in DxO PhotoLab te openen). Herkend wordt aan de metadata (`ProcessingSoftware`, `Software`
   of `CreatorTool` bevat de programmanaam; het versienummer telt niet, en Helicons tag blijft staan als DxO
@@ -96,13 +100,17 @@ naar de Prullenmand.
   `.exr`, beslist de gebruikelijke naamgeving: `OM1R1409 11 (B,R4,S2).tif` (Helicon) en `OM1R1308_09_10_Optimizer.tif`
   (Photomatix). Luminar Neo (alleen focus- en HDR-stacks) wordt alleen aan `Software`/`CreatorTool` "Luminar Neo" herkend, ook bij een bestand dat precies de fotonaam heeft (`_OM16524.tiff`) of er direct een letter achter krijgt (`OM1R1916neo.jpeg`); "Luminar AI" telt niet. Resultaten in submappen of met een andere naam worden niet gevonden. De controle draait op de
   achtergrond bij het scannen en zodra je terugkeert in de app. In de CLI staan ze als `resultaat [Helicon] …`.
+  Uitzondering op de naamregel is Macro Studio (alleen focusstacks, badge **Macro Studio**): dat noemt zijn
+  bestanden niet naar een foto (`… - 2026-11-05 22.19.23 Nat.tif`, `… Nat MS.dng`). Ze worden herkend aan
+  `Software`/`CreatorTool` "MacroStudio" en horen bij de stack met een foto met dezelfde `DateTimeOriginal` (Macro
+  Studio neemt die van het eerste frame over; de stack die met dat tijdstip begint gaat voor).
 - Opnieuw draaien houdt de soortmappen bij: bestaande links blijven staan, een stack-map wordt hernoemd als de
   stack veranderd is (bv. foto verwijderd), kapotte links van de app zelf (`<naam>.ORF -> ../../<naam>.ORF`
   zonder origineel) worden opgeruimd en mappen die daarna leeg zijn (op `.DS_Store` na) verdwijnen.
   Eigen bestanden in de soortmappen en andere links blijven altijd staan.
 
 ## Herkenning
-Drive Mode uit de MakerNotes (via exiftool), `<modus>, Shot N` (eventueel met `; Anti-shock` e.d. erachter):
+Olympus/OM System: Drive Mode uit de MakerNotes (via exiftool), `<modus>, Shot N` (eventueel met `; Anti-shock` e.d. erachter):
 
 | Modus | Soort | Map |
 |---|---|---|
@@ -111,7 +119,18 @@ Drive Mode uit de MakerNotes (via exiftool), `<modus>, Shot N` (eventueel met `;
 | `ProCap`, `ProCap SH1/SH2/H/L` | ProCap | `ProCap` |
 | `Sequential`, `Sequential SH1/SH2/H/L` | Serie | `Series` |
 
-WB-, FL-, ISO- en MF-bracketing worden niet herkend. Foto's worden op bestandsnummer gesorteerd; een stack loopt door
+Sony heeft geen Drive Mode; daar gelden `ReleaseMode2` en `SequenceNumber` uit de MakerNotes:
+
+| ReleaseMode2 | Soort | Map |
+|---|---|---|
+| eindigt op `Exposure Bracketing` | HDR | `HDRStacks` |
+| `Continuous`, `Continuous Low`, `Continuous - Burst` (ook `Burst 2`), `Continuous - Speed/Advance Priority`, `Continuous - Tele-zoom Advance Priority` | Serie | `Series` |
+
+Panorama, HDR in de camera en multi-frame ruisonderdrukking tellen niet (de camera maakt daar één beeld van). De
+belichtingsmeting leest de ruwe sensordata van `.ORF` en is er niet voor `.ARW`; de stacked JPG en de JPG's van losse
+foto's worden aan Olympus-MakerNotes herkend.
+
+WB-, FL-, ISO-, MF- en DRO-bracketing worden niet herkend. Foto's worden op bestandsnummer gesorteerd; een stack loopt door
 zolang de modus gelijk blijft (AE en AE Auto zijn verschillend) en het Shot-nummer stijgt. Verwijderde foto's (gaten)
 mogen, zolang bestandsnummer − Shot-nummer gelijk blijft; zo blijven ook uitgedunde bursts bij elkaar. Ontbrekende
 shots worden alleen bij focus en HDR gemeld. Stacks van 1 foto worden genegeerd.
