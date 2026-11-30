@@ -4,16 +4,25 @@ import Foundation
 public enum StackKind: String, CaseIterable, Sendable, Hashable {
     case focus, hdr, proCap, series
 
-    /// Recognises a Drive Mode without its ", Shot N" part, e.g. "AE Auto Bracketing" or "ProCap SH2".
-    /// WB, FL, ISO and MF bracketing are not supported.
+    /// Sony release modes (`ReleaseMode2`) that are a burst. Panorama, in-camera HDR, multi-frame NR and the like
+    /// are left out: the camera makes one picture of them.
+    static let sonyBurstModes: Set<String> = [
+        "Continuous", "Continuous - Burst", "Continuous - Burst 2", "Continuous - Speed/Advance Priority",
+        "Continuous Low", "Continuous - Tele-zoom Advance Priority",
+    ]
+
+    /// Recognises a Drive Mode without its ", Shot N" part, e.g. "AE Auto Bracketing" or "ProCap SH2", or a Sony
+    /// release mode such as "Continuous - Exposure Bracketing". WB, FL, ISO, MF and DRO bracketing are not supported.
     public init?(mode: String) {
         if mode == "Focus Bracketing" {
             self = .focus
         } else if mode.hasSuffix("Bracketing"), mode.hasPrefix("AE") {
             self = .hdr
+        } else if mode.hasSuffix("Exposure Bracketing") {
+            self = .hdr
         } else if mode.hasPrefix("ProCap") {
             self = .proCap
-        } else if mode.hasPrefix("Sequential") {
+        } else if mode.hasPrefix("Sequential") || Self.sonyBurstModes.contains(mode) {
             self = .series
         } else {
             return nil
@@ -58,11 +67,20 @@ public enum StackKind: String, CaseIterable, Sendable, Hashable {
     public var reportsMissingShots: Bool { self == .focus || self == .hdr }
 }
 
-/// Metadata of one .ORF file in the scanned folder.
+/// Metadata of one RAW file (.ORF or .ARW) in the scanned folder.
 public struct PhotoInfo: Sendable, Equatable, Hashable, Identifiable {
+    /// Extensions (lower case) of the RAW files that are scanned: Olympus/OM System and Sony.
+    public static let rawExtensions: Set<String> = ["orf", "arw"]
+
+    /// Whether `name` is a RAW file that is scanned.
+    public static func isRaw(_ name: String) -> Bool {
+        rawExtensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
     /// File name relative to the scanned folder, e.g. "OM1R5855.ORF" or, for a photo in a subfolder, "Sub/OM1R5855.ORF".
     public let fileName: String
-    /// Drive Mode from the Olympus MakerNotes, e.g. "Focus Bracketing, Shot 5".
+    /// Drive Mode from the Olympus MakerNotes, e.g. "Focus Bracketing, Shot 5", or for Sony its release mode and
+    /// sequence number in the same form ("Continuous - Exposure Bracketing, Shot 2").
     public let driveMode: String
     /// When the photo was taken as exiftool gives it ("2026:11:08 15:14:56", so text order is time order), nil if unknown.
     /// Whole seconds: several shots of a bracket share one value.

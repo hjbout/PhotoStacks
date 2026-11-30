@@ -927,3 +927,32 @@ private func restartFolder(extra: [String: String] = [:]) throws -> (folder: URL
     #expect(stacks.map { $0.photos.map(\.fileName) } == [["Sub/_OM19999.ORF", "Sub/_OM10001.ORF"]])
     #expect(stacks[0].photos == [photos[1], photos[0]])
 }
+
+@Test func sonyReleaseModeAndSequenceNumberMakeAStack() throws {
+    // As exiftool gives a Sony RX100 VI exposure bracket (DSC00367-DSC00371) followed by a single shot.
+    var records = (0..<5).map { i in
+        """
+        {"FileName": "DSC00\(367 + i).ARW", "ReleaseMode2": "Continuous - Exposure Bracketing",
+         "SequenceNumber": \(i + 1), "DateTimeOriginal": "2021:03:19 11:35:4\(7 + min(i, 1))"}
+        """
+    }
+    records.append(#"{"FileName": "DSC00391.ARW", "ReleaseMode2": "Normal", "SequenceNumber": "Single"}"#)
+    let photos = try ExifToolReader.parse(json: Data("[\(records.joined(separator: ","))]".utf8))
+    #expect(photos[0].driveMode == "Continuous - Exposure Bracketing, Shot 1")
+    #expect(photos[5].driveMode == "")
+
+    let result = StackDetector.detect(photos)
+    #expect(result.stacks.count == 1)
+    #expect(result.stacks[0].kind == .hdr)
+    #expect(result.stacks[0].folderName == "DSC00367-DSC00371 (5)")
+    #expect(result.sequencePhotos == 5)
+}
+
+@Test func sonyReleaseModes() {
+    #expect(StackKind(mode: "Continuous - Exposure Bracketing") == .hdr)
+    #expect(StackKind(mode: "Single-frame - Exposure Bracketing") == .hdr)
+    #expect(StackKind(mode: "Continuous - Speed/Advance Priority") == .series)
+    #expect(StackKind(mode: "Continuous - Sweep Panorama") == nil)
+    #expect(StackKind(mode: "DRO or White Balance Bracketing") == nil)
+    #expect(PhotoInfo.isRaw("DSC00367.ARW") && PhotoInfo.isRaw("OM1R5855.orf") && !PhotoInfo.isRaw("DSC00369_HDR.tiff"))
+}

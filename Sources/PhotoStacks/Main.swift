@@ -37,7 +37,7 @@ enum CLI {
                 let count = result.stacks.filter { $0.kind == kind }.count
                 return count == 0 ? nil : "\(count) \(kind.title)"
             }
-            print("\(result.totalPhotos) ORF-bestanden, \(result.sequencePhotos) in een reeks, \(result.stacks.count) stacks"
+            print("\(result.totalPhotos) RAW-bestanden, \(result.sequencePhotos) in een reeks, \(result.stacks.count) stacks"
                 + (perKind.isEmpty ? "" : " (\(perKind.joined(separator: ", ")))"))
             for stack in result.stacks {
                 let missing = stack.kind.reportsMissingShots ? stack.missingShots : []

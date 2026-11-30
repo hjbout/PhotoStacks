@@ -163,7 +163,7 @@ struct ContentView: View {
                 ContentUnavailableView(
                     "Geen reeksen gevonden",
                     systemImage: "square.stack.3d.up.slash",
-                    description: Text("\(model.result?.totalPhotos ?? 0) ORF-bestanden gescand, maar geen focus-, HDR-, ProCap- of serie-reeksen.")
+                    description: Text("\(model.result?.totalPhotos ?? 0) RAW-bestanden gescand, maar geen focus-, HDR-, ProCap- of serie-reeksen.")
                 )
             } else {
                 stackTable
@@ -175,7 +175,7 @@ struct ContentView: View {
             ContentUnavailableView {
                 Label("Kies een startmap", systemImage: "square.stack.3d.down.right")
             } description: {
-                Text("Kies de map waaronder je foto's staan, of sleep een map met .ORF-bestanden hierheen of op het app-icoon.")
+                Text("Kies de map waaronder je foto's staan, of sleep een map met .ORF- of .ARW-bestanden hierheen of op het app-icoon.")
             } actions: {
                 Button("Kies startmap…") { model.chooseFolder() }
                     .buttonStyle(.borderedProminent)

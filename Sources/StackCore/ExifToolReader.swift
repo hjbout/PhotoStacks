@@ -17,7 +17,7 @@ public enum ExifToolError: LocalizedError {
     }
 }
 
-/// Reads metadata of the .ORF files in a folder using exiftool (read-only).
+/// Reads metadata of the RAW files (.ORF, .ARW) in a folder using exiftool (read-only).
 public enum ExifToolReader {
     /// GUI apps don't get the shell PATH, so look in the usual install locations.
     public static let searchPaths = [
@@ -32,11 +32,11 @@ public enum ExifToolReader {
             .map { URL(fileURLWithPath: $0) }
     }
 
-    /// Regular .ORF files directly in `folder` (not recursive, symlinks and hidden files skipped).
-    public static func orfFiles(in folder: URL) throws -> [String] {
+    /// Regular RAW files (.ORF, .ARW) directly in `folder` (not recursive, symlinks and hidden files skipped).
+    public static func rawFiles(in folder: URL) throws -> [String] {
         let fm = FileManager.default
         return try fm.contentsOfDirectory(atPath: folder.path)
-            .filter { !$0.hasPrefix(".") && ($0 as NSString).pathExtension.lowercased() == "orf" }
+            .filter { !$0.hasPrefix(".") && PhotoInfo.isRaw($0) }
             .filter { name in
                 let attributes = try? fm.attributesOfItem(atPath: folder.appendingPathComponent(name).path)
                 return attributes?[.type] as? FileAttributeType == .typeRegular
@@ -44,9 +44,10 @@ public enum ExifToolReader {
     }
 
     public static func readPhotos(in folder: URL) throws -> [PhotoInfo] {
-        let files = try orfFiles(in: folder)
+        let files = try rawFiles(in: folder)
         if files.isEmpty { return [] }
-        return try parse(json: records(["-fast", "-FileName", "-DriveMode", "-DateTimeOriginal"], files: files, in: folder))
+        return try parse(json: records(["-fast", "-FileName", "-DriveMode", "-ReleaseMode2", "-SequenceNumber",
+                                        "-DateTimeOriginal"], files: files, in: folder))
     }
 
     /// Where the sensor data of each file is and how to read it (only works for the files exiftool can read).
@@ -181,9 +182,19 @@ public enum ExifToolReader {
         }
         return records.compactMap { record in
             guard let fileName = record["FileName"].map({ "\($0)" }) else { return nil }
-            let driveMode = record["DriveMode"].map { "\($0)" } ?? ""
+            let driveMode = record["DriveMode"].map { "\($0)" } ?? sonyDriveMode(record) ?? ""
             return PhotoInfo(fileName: fileName, driveMode: driveMode, captureTime: record["DateTimeOriginal"] as? String)
         }
+    }
+
+    /// Sony has no Drive Mode; its MakerNotes give the kind of sequence in `ReleaseMode2` ("Continuous - Exposure
+    /// Bracketing") and the position in it in `SequenceNumber` (1, 2, …; "Single" for a single shot). Written as an
+    /// Olympus Drive Mode ("Continuous - Exposure Bracketing, Shot 3") so the detection treats both cameras alike.
+    static func sonyDriveMode(_ record: [String: Any]) -> String? {
+        guard let mode = record["ReleaseMode2"].map({ "\($0)" }),
+              let shot = (record["SequenceNumber"] as? NSNumber)?.intValue, shot >= 1
+        else { return nil }
+        return "\(mode), Shot \(shot)"
     }
 
     static func parseRawLayouts(json: Data) throws -> [String: RawLayout] {

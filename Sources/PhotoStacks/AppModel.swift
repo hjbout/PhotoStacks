@@ -374,11 +374,11 @@ final class AppModel {
         entry.stackedImage?.photo ?? (entry.active ?? entry.detected).photos[0]
     }
 
-    /// ImageIO options for a picture of at most `maxPixelSize` pixels. An .ORF carries a JPEG preview (3200 px) that
+    /// ImageIO options for a picture of at most `maxPixelSize` pixels. A RAW file carries a JPEG preview (an .ORF 3200 px) that
     /// is used as it is. Any other file (the camera's stacked JPG) has no such preview, only a tiny EXIF thumbnail
     /// (160 px) that ImageIO would hand out whatever size is asked, so the picture is scaled down from the image itself.
     private nonisolated static func thumbnailOptions(for url: URL, maxPixelSize: Int) -> CFDictionary {
-        let isRaw = url.pathExtension.lowercased() == "orf"
+        let isRaw = PhotoInfo.isRaw(url.lastPathComponent)
         let source = isRaw ? kCGImageSourceCreateThumbnailFromImageIfAbsent : kCGImageSourceCreateThumbnailFromImageAlways
         return [
             source: true,

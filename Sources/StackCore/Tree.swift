@@ -34,7 +34,7 @@ public enum Tree {
         return result.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
-    /// All .ORF files of the folder and its subfolders.
+    /// All RAW files (.ORF, .ARW) of the folder and its subfolders.
     public static func readPhotos(under root: URL) throws -> [PhotoInfo] {
         var photos: [PhotoInfo] = []
         for directory in directories(under: root) {
